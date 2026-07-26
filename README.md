@@ -65,8 +65,10 @@ pip install numpy pandas matplotlib scikit-learn yfinance
 ## ▶️ How to Run
 
 ```bash
-python stock_price_model.py
+python code.py
 ```
+And if bash is not available then just open the jpyter notebook file the one with (ipynb) extension
+and just run the cell in which the code is written
 
 The script will:
 - Print the model formula (Y = mX + c)
@@ -107,3 +109,4 @@ Predicted price (30 days from now): $4891.60
 -Devam Jiraffe 11th (pcm)
 -Tanya Goswami 11th (pcm)
 -Binish Patel  11th (pcm)
+                                              THANK YOU   

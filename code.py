@@ -1,144 +1,91 @@
-# ============================================================
-#  Stock Price Indicator Model — Linear Regression
-#  Class 11 AI Project
-#  Dataset: S&P 500 Index (^GSPC) via yfinance
-# ============================================================
-
-# --- Step 1: Import Libraries ---
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
+
 import yfinance as yf
+from sklearn.ensemble import RandomForestRegressor
 from sklearn.linear_model import LinearRegression
-from sklearn.model_selection import train_test_split
-from sklearn.metrics import r2_score, mean_absolute_error
+from sklearn.metrics import mean_absolute_error, r2_score
 
+def download_sp500_data(period: str = "1y") -> pd.DataFrame:
+    # yfinance often returns MultiIndex columns; flattening them avoids issues
+    data = yf.download("^GSPC", period=period, interval="1d", progress=False)
+    if data.empty:
+        raise RuntimeError("No data returned from yfinance for ^GSPC.")
+    
+    # Force single-level column index if it is a MultiIndex
+    if isinstance(data.columns, pd.MultiIndex):
+        data.columns = data.columns.get_level_values(0)
+        
+    data = data[["Close"]].dropna().reset_index()
+    
+    # Feature Engineering: Use yesterday's price (Lag_1) to predict today's price
+    data["Lag_1"] = data["Close"].shift(1)
+    data = data.dropna().reset_index(drop=True)
+    return data
 
-# ============================================================
-# Step 2: Download S&P 500 Data
-# ============================================================
+def train_test_split_chrono(data: pd.DataFrame, train_ratio: float = 0.8):
+    split_index = int(len(data) * train_ratio)
+    train = data.iloc[:split_index].copy()
+    test = data.iloc[split_index:].copy()
+    return train, test
 
-print("Downloading S&P 500 data...")
-data = yf.download("^GSPC", start="2023-01-01", end="2024-01-01")
+def fit_models(X_train, y_train):
+    models = {
+        "LinearRegression": LinearRegression(),
+        "RandomForestRegressor": RandomForestRegressor(n_estimators=100, random_state=42),
+    }
+    for model in models.values():
+        model.fit(X_train, y_train)
+    return models
 
-# Keep only the closing price
-data = data[["Close"]].copy()
-data.dropna(inplace=True)
+def evaluate_model(model, X, y):
+    predictions = model.predict(X)
+    return {
+        "r2": r2_score(y, predictions),
+        "mae": mean_absolute_error(y, predictions),
+        "predictions": predictions,
+    }
 
-print(f"Total trading days loaded: {len(data)}")
-print("\nFirst 5 rows of data:")
-print(data.head())
+def main():
+    # 1. Load and prepare data
+    data = download_sp500_data(period="1y")
+    train, test = train_test_split_chrono(data, train_ratio=0.8)
+    
+    # 2. Define Features (X) and Target (y)
+    # Using 'Lag_1' as the feature instead of a sequential 'Day' number
+    X_train = train[["Lag_1"]].values
+    y_train = train["Close"].values.ravel()  # .ravel() fixes the DataConversionWarning
+    
+    X_test = test[["Lag_1"]].values
+    y_test = test["Close"].values.ravel()    # .ravel() fixes the DataConversionWarning
+    
+    # 3. Train and Evaluate
+    models = fit_models(X_train, y_train)
+    evaluations = {
+        name: evaluate_model(model, X_test, y_test)
+        for name, model in models.items()
+    }
+    
+    print("Model performance on the last 20% of the data:")
+    for name, metrics in evaluations.items():
+        print(f"{name}")
+        print(f"  R^2 score: {metrics['r2']:.4f}")
+        print(f"  Mean Absolute Error: {metrics['mae']:.4f}")
+        
+    # 4. Plot Results
+    plt.figure(figsize=(12, 6))
+    plt.plot(data["Date"], data["Close"], label="Actual Close", color="#1f77b4", linewidth=2)
+    plt.plot(test["Date"], evaluations["LinearRegression"]["predictions"], label="LinearRegression Predictions", linestyle="--", color="#ff7f0e")
+    plt.plot(test["Date"], evaluations["RandomForestRegressor"]["predictions"], label="RandomForestRegressor Predictions", linestyle="--", color="#2ca02c")
+    plt.xlabel("Date")
+    plt.ylabel("S&P 500 Close Price")
+    plt.title("S&P 500 Daily Close Price: Actual vs Lag-1 Predictions")
+    plt.legend()
+    plt.grid(True, alpha=0.3)
+    plt.tight_layout()
+    plt.savefig("stock_prediction_plot.png")
+    print("Plot saved to stock_prediction_plot.png")
 
-
-# ============================================================
-# Step 3: Prepare the Data
-# ============================================================
-
-# Convert dates to day numbers (Day 1, 2, 3 ...)
-data["Day"] = np.arange(1, len(data) + 1)
-
-X = data[["Day"]].values   # Input  → day numbers (2D array for sklearn)
-Y = data["Close"].values   # Output → closing prices
-
-
-# ============================================================
-# Step 4: Split into Training and Testing Sets
-# ============================================================
-# 80% of data trains the model, 20% is used to test it
-
-X_train, X_test, Y_train, Y_test = train_test_split(
-    X, Y, test_size=0.2, shuffle=False
-)
-
-print(f"\nTraining samples : {len(X_train)}")
-print(f"Testing  samples : {len(X_test)}")
-
-
-# ============================================================
-# Step 5: Train the Linear Regression Model
-# ============================================================
-
-model = LinearRegression()
-model.fit(X_train, Y_train)
-
-m = model.coef_[0]        # Slope
-c = model.intercept_      # Intercept
-
-print(f"\n--- Model Formula ---")
-print(f"Y = {m:.4f} * X + {c:.4f}")
-print(f"Slope (m)     : {m:.4f}  (price change per day)")
-print(f"Intercept (c) : {c:.4f}  (base price at day 0)")
-
-
-# ============================================================
-# Step 6: Make Predictions
-# ============================================================
-
-Y_pred_test = model.predict(X_test)
-
-# Predict next 30 days beyond the dataset
-last_day = data["Day"].max()
-future_days = np.arange(last_day + 1, last_day + 31).reshape(-1, 1)
-future_prices = model.predict(future_days)
-
-print(f"\nPredicted S&P 500 price 30 days from now: ${future_prices[-1]:.2f}")
-
-
-# ============================================================
-# Step 7: Evaluate the Model
-# ============================================================
-
-r2  = r2_score(Y_test, Y_pred_test)
-mae = mean_absolute_error(Y_test, Y_pred_test)
-
-print(f"\n--- Model Evaluation ---")
-print(f"R² Score             : {r2:.4f}  (1.0 = perfect fit)")
-print(f"Mean Absolute Error  : ${mae:.2f}  (average prediction error in dollars)")
-
-
-# ============================================================
-# Step 8: Plot the Results
-# ============================================================
-
-plt.figure(figsize=(12, 6))
-
-# Actual prices
-plt.plot(data["Day"], data["Close"],
-         color="steelblue", label="Actual S&P 500 Price", linewidth=1.5)
-
-# Regression line over training + testing period
-all_days = data[["Day"]].values
-plt.plot(all_days, model.predict(all_days),
-         color="darkorange", linestyle="--", label="Regression Line", linewidth=2)
-
-# Future predictions
-plt.plot(future_days, future_prices,
-         color="green", linestyle="--", label="Future Prediction (30 days)", linewidth=2)
-
-# Vertical line separating train / test
-split_day = X_test[0][0]
-plt.axvline(x=split_day, color="red", linestyle=":", linewidth=1.2, label="Train / Test Split")
-
-plt.title("S&P 500 Stock Price Prediction — Linear Regression", fontsize=14, fontweight="bold")
-plt.xlabel("Day Number")
-plt.ylabel("Closing Price (USD)")
-plt.legend()
-plt.grid(True, alpha=0.3)
-plt.tight_layout()
-plt.savefig("stock_prediction_plot.png", dpi=150)
-plt.show()
-print("\nPlot saved as stock_prediction_plot.png")
-
-
-# ============================================================
-# Step 9: Show a Sample Prediction Table
-# ============================================================
-
-print("\n--- Sample: Actual vs Predicted (last 10 test days) ---")
-results = pd.DataFrame({
-    "Day"       : X_test[-10:].flatten(),
-    "Actual ($)": Y_test[-10:].round(2),
-    "Predicted ($)" : Y_pred_test[-10:].round(2),
-    "Error ($)" : (Y_test[-10:] - Y_pred_test[-10:]).round(2)
-})
-print(results.to_string(index=False))
+if __name__ == "__main__":
+    main()

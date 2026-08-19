@@ -25,7 +25,7 @@ To build a stock price indicator model that learns from historical S&P 500 closi
 
 The model follows these steps:
 
-1. **Download data** — Fetches 1 year of S&P 500 daily closing prices using `yfinance`
+1. **Download data** — Fetches 50 year of S&P 500 daily closing prices using `yfinance`
 2. **Prepare data** — Converts dates to day numbers (Day 1, 2, 3...)
 3. **Train** — Fits a Linear Regression line using 80% of the data
 4. **Test** — Evaluates accuracy on the remaining 20%

@@ -7,7 +7,7 @@ from sklearn.ensemble import RandomForestRegressor
 from sklearn.linear_model import LinearRegression
 from sklearn.metrics import mean_absolute_error, r2_score
 
-def download_sp500_data(period: str = "1y") -> pd.DataFrame:
+def download_sp500_data(period: str = "50y") -> pd.DataFrame:
     # yfinance often returns MultiIndex columns; flattening them avoids issues
     data = yf.download("^GSPC", period=period, interval="1d", progress=False)
     if data.empty:
